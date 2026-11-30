@@ -10273,6 +10273,10 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--gold);outline-o
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
           <div><small id="resTimeLbl">Waktu Check-In</small><b id="resTime">-</b></div>
         </div>
+        <div class="row">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+          <div><small>Jumlah Tamu</small><b id="resJml">-</b></div>
+        </div>
       </div>
       <button class="btn" id="btn-back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/></svg><span id="backLbl">Kembali</span></button>
     </div>
@@ -10281,13 +10285,8 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--gold);outline-o
 
 <script>
 /* ---- Pengaturan (ubah di sini) ---- */
-const CREDENTIALS = { id: "panitia", password: "sk2026" };
-const GUESTS = {            // kode undangan : nama tamu (isi QR Code = kode ini)
-  "SK-001": "Yunus", "SK-002": "Rahmat Hidayat", "SK-003": "Dewi Lestari",
-  "SK-004": "Bapak Anwar & Keluarga", "SK-005": "Nadia Putri",
-  "SK-006": "Fajar Ramadhan", "SK-007": "Siti Aisyah", "SK-008": "Keluarga Besar Wijaya"
-};
-
+// Tempel URL Web App Apps Script (berakhiran /exec). Login & data tamu diambil dari Google Sheet.
+const API_URL = "https://script.google.com/macros/s/AKfycbywQ7Jos5VWjzCM7LpvBUDNQXolE_mtuGQT570eBGxzcttuseLU2XxXu-kz56Ise3UbSQ/exec";
 /* ---- Util ---- */
 const $ = id => document.getElementById(id);
 const store = {
@@ -10295,7 +10294,7 @@ const store = {
   set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
 };
 let checkins = store.get("sk_checkins", {});
-let loggedIn = store.get("sk_login", false);
+let auth = store.get("sk_auth", null);
 let stream = null, scanning = false, lastRaw = "";
 
 function show(id){
@@ -10313,15 +10312,35 @@ $("eye").onclick = () => {
   p.type = hide ? "text" : "password";
   $("slash").style.display = hide ? "none" : "";
 };
-function login(){
-  const ok = $("uid").value.trim().toLowerCase() === CREDENTIALS.id && $("pw").value === CREDENTIALS.password;
-  if(!ok){ $("err-login").textContent = "ID atau password salah. Periksa lagi lalu coba masuk."; return; }
-  $("err-login").textContent = ""; loggedIn = true; store.set("sk_login", true);
-  $("pw").value = ""; show("s-scan");
+async function login(){
+  const id = $("uid").value.trim(), pw = $("pw").value;
+  const btn = $("btn-login"), err = $("err-login");
+  if(!id || !pw){ err.textContent = "Isi ID dan password terlebih dahulu."; return; }
+  if(!API_URL){ err.textContent = "Alamat server belum diisi di file HTML (API_URL)."; return; }
+  btn.disabled = true; err.textContent = "Memeriksa...";
+  try{
+    const res = await api({ action:"login", id:id, pw:pw });
+    if(res && res.ok){
+      auth = { id:res.id || id, pw:pw }; store.set("sk_auth", auth);
+      err.textContent = ""; $("pw").value = ""; show("s-scan");
+    }else if(res && res.error === "auth"){ err.textContent = "ID atau password salah."; }
+    else{ err.textContent = "Server bermasalah. Coba lagi sebentar."; }
+  }catch(e){ err.textContent = "Koneksi bermasalah. Periksa internet lalu coba lagi."; }
+  btn.disabled = false;
+}
+function logout(msg){
+  auth = null; store.set("sk_auth", null); show("s-login");
+  $("err-login").textContent = msg || "";
+}
+async function api(params){
+  const q = Object.keys(params).map(k => k + "=" + encodeURIComponent(params[k])).join("&");
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 15000);
+  try{ const r = await fetch(API_URL + (API_URL.indexOf("?") > -1 ? "&" : "?") + q, { signal: ctl.signal }); return await r.json(); }
+  finally{ clearTimeout(to); }
 }
 $("btn-login").onclick = login;
 $("pw").onkeydown = e => { if(e.key === "Enter") login(); };
-$("btn-logout").onclick = () => { loggedIn = false; store.set("sk_login", false); show("s-login"); };
+$("btn-logout").onclick = () => logout();
 
 /* ---- Kamera & QR ---- */
 function decoderReady(){ return !!(window.jsQR || ("BarcodeDetector" in window)); }
@@ -10381,26 +10400,35 @@ async function tick(){
 }
 
 /* ---- Check-in ---- */
-function processCode(raw){
-  let code = String(raw).trim().toUpperCase();
-  if(!GUESTS[code]){ const m = code.match(/SK-\d+/); if(m) code = m[0]; }
-  if(!GUESTS[code]){
-    $("err-scan").textContent = "Kode “" + code.slice(0, 20) + "” tidak ditemukan. Periksa kode lalu coba lagi.";
-    lastRaw = ""; if(stream && !scanning){ scanning = true; requestAnimationFrame(tick); }
-    if(stream) setTimeout(() => { lastRaw = ""; }, 2000);
+let processing = false;
+function lookupApi(code){ return api({ action:"checkin", code:code, id:auth.id, pw:auth.pw }); }
+async function processCode(raw){
+  if(processing) return;
+  const code = String(raw).trim().toUpperCase().slice(0, 40);
+  if(!code) return;
+  processing = true; $("camtxt").textContent = "Memeriksa...";
+  let res;
+  try{ res = await lookupApi(code); }
+  catch(e){ res = { ok:false, error:"network" }; }
+  processing = false;
+  if(stream) $("camtxt").textContent = "Kamera Aktif";
+  if(res && res.error === "auth"){ logout("Sesi login tidak berlaku lagi. Silakan masuk kembali."); return; }
+  if(!res || !res.ok){
+    $("err-scan").textContent = res && res.error === "not_found"
+      ? "Kode “" + code.slice(0, 12) + "” tidak ditemukan. Periksa kode lalu coba lagi."
+      : "Koneksi bermasalah atau server tidak merespons. Coba lagi.";
     return;
   }
   $("err-scan").textContent = "";
   try{ navigator.vibrate && navigator.vibrate(80); }catch(e){}
-  const done = checkins[code];
-  const when = done ? new Date(done) : new Date();
-  if(!done){ checkins[code] = when.toISOString(); store.set("sk_checkins", checkins); }
-  $("resPanel").classList.toggle("warn", !!done);
+  const done = !!res.already;
+  $("resPanel").classList.toggle("warn", done);
   $("resTitle").textContent = done ? "Sudah Check-In" : "Check-In Berhasil!";
   $("resSub").innerHTML = done ? "Tamu ini sudah tercatat hadir<br>sebelumnya." : "Terima kasih telah hadir<br>di hari bahagia kami.";
   $("resTimeLbl").textContent = done ? "Check-In Pertama" : "Waktu Check-In";
-  $("resName").textContent = GUESTS[code];
-  $("resTime").textContent = wib(when);
+  $("resName").textContent = res.nama;
+  $("resJml").textContent = res.jumlah ? res.jumlah + " orang" : "-";
+  $("resTime").textContent = res.waktu;
   $("code").value = "";
   show("s-ok"); startCountdown();
 }
@@ -10446,7 +10474,7 @@ document.addEventListener("visibilitychange", () => {
   if(document.hidden) stopCamera();
   else if($("s-scan").classList.contains("on") && !stream) startCamera();
 });
-show(loggedIn ? "s-scan" : "s-login");
+show(auth && API_URL ? "s-scan" : "s-login");
 </script>
 </body>
 </html>

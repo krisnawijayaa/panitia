@@ -10179,6 +10179,33 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--gold);outline-o
 .warn h2{color:#a4572e}
 .camBtn{position:absolute;top:50%;left:50%;transform:translate(-50%,-60%);background:var(--gold2);color:#fff;border:0;border-radius:99px;padding:11px 20px;font:500 14px Inter,sans-serif;cursor:pointer;z-index:2}
 .alt{width:100%;height:44px;border:1px solid var(--gold);background:transparent;color:var(--gold2);border-radius:14px;font:500 14px Inter,sans-serif;cursor:pointer;margin-bottom:10px}
+.lrow{display:flex;justify-content:center;gap:22px;margin-top:14px}
+.lrow .logout{margin:0}
+input.pl,select.pl{width:100%;height:44px;border:1px solid var(--line);background:var(--field);border-radius:12px;padding:0 12px;font:inherit;font-size:14px;color:var(--ink);margin-bottom:8px}
+.adm{text-align:left}
+.admhead{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.admhead h2{font-size:26px;margin:0}
+.adm h3{font:600 13px Inter,sans-serif;letter-spacing:.04em;color:var(--gold2);margin:20px 0 8px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.stat{background:var(--info);border-radius:14px;padding:12px;text-align:center}
+.stat b{display:block;font:600 22px Inter,sans-serif}
+.stat small,.muted{font-size:12px;color:var(--muted)}
+.bar{height:8px;border-radius:99px;background:var(--line);margin:12px 0 6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--gold);transition:width .4s}
+.lst{list-style:none;padding:0;margin:0;font-size:14px}
+.lst li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.lst li:first-child{border-top:0}
+.lst small,.lst em{color:var(--muted);font-size:12px;font-style:normal}
+.mini{border:1px solid var(--gold);background:transparent;color:var(--gold2);border-radius:10px;padding:7px 12px;font:500 13px Inter,sans-serif;cursor:pointer;white-space:nowrap}
+.mini.bad{border-color:#c0603f;color:#b4492f}
+.dangerbtn{width:100%;height:46px;margin-top:10px;border:1px solid #c0603f;color:#b4492f;background:transparent;border-radius:14px;font:500 14px Inter,sans-serif;cursor:pointer}
+.modal{position:fixed;inset:0;background:rgba(30,20,10,.55);display:grid;place-items:center;z-index:50;padding:20px}
+.modal[hidden]{display:none}
+.mbox{background:var(--panel);border-radius:18px;padding:22px;width:100%;max-width:340px;color:var(--ink)}
+.mbox h3{font-family:"Cormorant Garamond",serif;font-size:24px;font-weight:600}
+.mbox p{font-size:14px;color:var(--muted);margin:6px 0 14px;line-height:1.5}
+.mrow{display:flex;gap:10px;align-items:center}
+.mrow .btn{margin:0;flex:1}
 </style>
 </head>
 <body>
@@ -10254,7 +10281,7 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--gold);outline-o
       </div>
       <div class="err" id="err-scan" role="alert"></div>
       <button class="btn" id="btn-checkin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Check-In</button>
-      <button class="logout" id="btn-logout">Keluar</button>
+      <div class="lrow"><button class="logout" id="btn-admin" style="display:none">Menu Admin</button><button class="logout" id="btn-logout">Keluar</button></div>
     </div>
   </section>
 
@@ -10281,7 +10308,42 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--gold);outline-o
       <button class="btn" id="btn-back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/></svg><span id="backLbl">Kembali</span></button>
     </div>
   </section>
+  <section class="screen" id="s-admin">
+    <div class="panel adm" style="padding-top:22px">
+      <div class="admhead"><h2>Menu Admin</h2><button class="mini" id="adm-back">Kembali ke scan</button></div>
+      <div class="stats">
+        <div class="stat"><b id="st-und">-</b><small>undangan hadir</small></div>
+        <div class="stat"><b id="st-org">-</b><small>orang hadir</small></div>
+      </div>
+      <div class="bar"><i id="st-bar"></i></div>
+      <div class="muted" id="st-sub"></div>
+      <h3>CHECK-IN TERBARU</h3>
+      <ul class="lst" id="st-new"></ul>
+      <h3>BATALKAN CHECK-IN</h3>
+      <input class="pl" id="adm-q" placeholder="Cari nama atau kode tamu...">
+      <ul class="lst" id="adm-found"></ul>
+      <h3>AKUN PANITIA</h3>
+      <ul class="lst" id="adm-akses"></ul>
+      <div style="margin-top:12px">
+        <input class="pl" id="na-id" placeholder="ID baru" autocapitalize="none" autocomplete="off">
+        <input class="pl" id="na-pw" placeholder="Password (minimal 4 karakter)" autocomplete="off">
+        <select class="pl" id="na-role"><option value="user">User (scan saja)</option><option value="admin">Admin</option></select>
+        <button class="btn" id="na-btn" style="margin-top:0">Tambah akun</button>
+      </div>
+      <div class="err" id="adm-msg" role="alert" style="margin-top:10px"></div>
+      <button class="dangerbtn" id="adm-reset">Reset semua check-in</button>
+    </div>
+  </section>
 </main>
+<div class="modal" id="modal" hidden>
+  <div class="mbox">
+    <h3 id="m-title">Konfirmasi</h3>
+    <p id="m-text"></p>
+    <input class="pl" id="m-pw" type="password" placeholder="Password admin" autocomplete="current-password">
+    <div class="err" id="m-err" role="alert"></div>
+    <div class="mrow"><button class="mini" id="m-cancel">Batal</button><button class="btn" id="m-ok">Konfirmasi</button></div>
+  </div>
+</div>
 
 <script>
 /* ---- Pengaturan (ubah di sini) ---- */
@@ -10300,7 +10362,7 @@ let stream = null, scanning = false, lastRaw = "";
 
 function show(id){
   document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id));
-  if(id === "s-scan") startCamera(); else stopCamera();
+  if(id === "s-scan"){ $("btn-admin").style.display = (auth && auth.role === "admin") ? "" : "none"; startCamera(); } else stopCamera();
 }
 function wib(d){
   const t = new Intl.DateTimeFormat("id-ID",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Asia/Jakarta"}).format(d);
@@ -10322,7 +10384,7 @@ async function login(){
   try{
     const res = await rpc("panitia_login", { p_id:id, p_pw:pw });
     if(res && res.ok){
-      auth = { id:res.id || id, pw:pw }; store.set("sk_auth", auth);
+      auth = { id:res.id || id, pw:pw, role:res.role || "user" }; store.set("sk_auth", auth);
       err.textContent = ""; $("pw").value = ""; show("s-scan");
     }else if(res && res.error === "auth"){ err.textContent = "ID atau password salah."; }
     else{ err.textContent = "Server bermasalah. Coba lagi sebentar."; }
@@ -10475,6 +10537,85 @@ $("photo").onchange = e => {
   };
   img.src = url; e.target.value = "";
 };
+
+/* ---- Menu admin ---- */
+function esc(t){ return String(t == null ? "" : t).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function admMsg(t, good){ const m = $("adm-msg"); m.textContent = t || ""; m.style.color = good ? "var(--ok)" : ""; }
+async function adm(fn, extra){
+  try{
+    const r = await rpc(fn, Object.assign({ p_id:auth.id, p_pw:auth.pw }, extra || {}));
+    if(r && r.error === "auth"){ logout("Akses admin tidak berlaku. Silakan masuk kembali."); return null; }
+    return r;
+  }catch(e){ admMsg("Koneksi bermasalah. Coba lagi."); return null; }
+}
+function askPw(title, text){
+  return new Promise(res => {
+    $("m-title").textContent = title; $("m-text").textContent = text;
+    $("m-pw").value = ""; $("m-err").textContent = ""; $("modal").hidden = false; $("m-pw").focus();
+    const done = v => { $("modal").hidden = true; res(v); };
+    $("m-cancel").onclick = () => done(null);
+    $("m-ok").onclick = () => { const v = $("m-pw").value; if(!v){ $("m-err").textContent = "Masukkan password admin."; return; } done(v); };
+    $("m-pw").onkeydown = e => { if(e.key === "Enter") $("m-ok").click(); };
+  });
+}
+function openAdmin(){
+  admMsg(""); $("adm-q").value = ""; $("adm-found").innerHTML = "";
+  show("s-admin"); loadStats(); loadAkses();
+}
+async function loadStats(){
+  const r = await adm("admin_stats"); if(!r || !r.ok) return;
+  $("st-und").textContent = r.undangan_hadir + " / " + r.undangan_total;
+  $("st-org").textContent = r.orang_hadir + " / " + r.orang_total;
+  const pct = r.orang_total ? Math.round(100 * r.orang_hadir / r.orang_total) : 0;
+  $("st-bar").style.width = pct + "%";
+  $("st-sub").textContent = pct + "% dari total tamu (dihitung dari jumlah per undangan)";
+  $("st-new").innerHTML = (r.terbaru || []).map(t => "<li><span>" + esc(t.nama) + "</span><em>" + esc(t.jumlah) + " orang · " + esc(t.jam) + "</em></li>").join("") || "<li><em>Belum ada yang check-in.</em></li>";
+}
+let qTimer = null;
+$("adm-q").oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(findGuests, 300); };
+async function findGuests(){
+  const q = $("adm-q").value.trim();
+  if(!q){ $("adm-found").innerHTML = ""; return; }
+  const r = await adm("admin_find", { p_q:q }); if(!r || !r.ok) return;
+  $("adm-found").innerHTML = r.rows.map(g => "<li><span>" + esc(g.nama) + "<br><small>" + esc(g.kode) + " · " + esc(g.jumlah) + " orang · " + esc(g.jam) + "</small></span><button class=\"mini bad\" data-cancel=\"" + esc(g.kode) + "\" data-nama=\"" + esc(g.nama) + "\">Batalkan</button></li>").join("") || "<li><em>Tidak ada tamu hadir yang cocok.</em></li>";
+}
+$("adm-found").onclick = async e => {
+  const b = e.target.closest("[data-cancel]"); if(!b) return;
+  const pw = await askPw("Batalkan check-in", "Batalkan check-in " + b.dataset.nama + "? Masukkan password admin untuk melanjutkan.");
+  if(pw === null) return;
+  const r = await adm("admin_cancel", { p_confirm:pw, p_code:b.dataset.cancel }); if(!r) return;
+  if(r.ok){ admMsg("Check-in " + r.nama + " dibatalkan.", true); findGuests(); loadStats(); }
+  else admMsg(r.error === "confirm" ? "Password konfirmasi salah." : "Tamu tidak ditemukan atau belum check-in.");
+};
+async function loadAkses(){
+  const r = await adm("admin_akses_list"); if(!r || !r.ok) return;
+  $("adm-akses").innerHTML = r.rows.map(a => "<li><span>" + esc(a.id) + " <small>" + esc(a.role) + "</small></span>" +
+    (a.id.toLowerCase() === auth.id.toLowerCase() ? "<em>akun kamu</em>" : "<button class=\"mini bad\" data-del=\"" + esc(a.id) + "\">Hapus</button>") + "</li>").join("");
+}
+$("adm-akses").onclick = async e => {
+  const b = e.target.closest("[data-del]"); if(!b) return;
+  const pw = await askPw("Hapus akun", "Hapus akun " + b.dataset.del + "? Masukkan password admin untuk melanjutkan.");
+  if(pw === null) return;
+  const r = await adm("admin_akses_delete", { p_confirm:pw, p_target:b.dataset.del }); if(!r) return;
+  if(r.ok){ admMsg("Akun " + b.dataset.del + " dihapus.", true); loadAkses(); }
+  else admMsg(r.error === "confirm" ? "Password konfirmasi salah." : "Akun tidak bisa dihapus.");
+};
+$("na-btn").onclick = async () => {
+  const id = $("na-id").value.trim(), pw = $("na-pw").value.trim();
+  if(!id || pw.length < 4){ admMsg("Isi ID dan password (minimal 4 karakter)."); return; }
+  const r = await adm("admin_akses_add", { p_new_id:id, p_new_pw:pw, p_role:$("na-role").value }); if(!r) return;
+  if(r.ok){ admMsg("Akun " + id + " ditambahkan.", true); $("na-id").value = ""; $("na-pw").value = ""; loadAkses(); }
+  else admMsg(r.error === "exists" ? "ID itu sudah dipakai." : "Gagal menambah akun.");
+};
+$("adm-reset").onclick = async () => {
+  const pw = await askPw("Reset semua check-in", "Semua tamu kembali berstatus belum hadir. Riwayat log tetap tersimpan. Masukkan password admin untuk melanjutkan.");
+  if(pw === null) return;
+  const r = await adm("admin_reset_all", { p_confirm:pw }); if(!r) return;
+  if(r.ok){ admMsg(r.jumlah + " tamu direset.", true); $("adm-found").innerHTML = ""; loadStats(); }
+  else admMsg("Password konfirmasi salah.");
+};
+$("btn-admin").onclick = openAdmin;
+$("adm-back").onclick = () => show("s-scan");
 
 document.addEventListener("visibilitychange", () => {
   if(document.hidden) stopCamera();

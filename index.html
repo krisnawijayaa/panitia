@@ -10285,8 +10285,9 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--gold);outline-o
 
 <script>
 /* ---- Pengaturan (ubah di sini) ---- */
-// Tempel URL Web App Apps Script (berakhiran /exec). Login & data tamu diambil dari Google Sheet.
-const API_URL = "https://script.google.com/macros/s/AKfycbywQ7Jos5VWjzCM7LpvBUDNQXolE_mtuGQT570eBGxzcttuseLU2XxXu-kz56Ise3UbSQ/exec";
+// Dari Supabase: Project Settings > API (Project URL dan publishable/anon key)
+const SUPABASE_URL = "https://sbknvxetlhfixalczqpl.supabase.co";   // contoh: https://abcdefgh.supabase.co
+const SUPABASE_KEY = "sb_publishable_pMGVIf8VZtGhWAmvp0Mo2w_1Q7PurhX";   // contoh: sb_publishable_xxxxx atau eyJ... (anon key)
 /* ---- Util ---- */
 const $ = id => document.getElementById(id);
 const store = {
@@ -10316,10 +10317,10 @@ async function login(){
   const id = $("uid").value.trim(), pw = $("pw").value;
   const btn = $("btn-login"), err = $("err-login");
   if(!id || !pw){ err.textContent = "Isi ID dan password terlebih dahulu."; return; }
-  if(!API_URL){ err.textContent = "Alamat server belum diisi di file HTML (API_URL)."; return; }
+  if(!SUPABASE_URL || !SUPABASE_KEY){ err.textContent = "Alamat server belum diisi di file HTML (SUPABASE_URL dan SUPABASE_KEY)."; return; }
   btn.disabled = true; err.textContent = "Memeriksa...";
   try{
-    const res = await api({ action:"login", id:id, pw:pw });
+    const res = await rpc("panitia_login", { p_id:id, p_pw:pw });
     if(res && res.ok){
       auth = { id:res.id || id, pw:pw }; store.set("sk_auth", auth);
       err.textContent = ""; $("pw").value = ""; show("s-scan");
@@ -10332,11 +10333,16 @@ function logout(msg){
   auth = null; store.set("sk_auth", null); show("s-login");
   $("err-login").textContent = msg || "";
 }
-async function api(params){
-  const q = Object.keys(params).map(k => k + "=" + encodeURIComponent(params[k])).join("&");
-  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 15000);
-  try{ const r = await fetch(API_URL + (API_URL.indexOf("?") > -1 ? "&" : "?") + q, { signal: ctl.signal }); return await r.json(); }
-  finally{ clearTimeout(to); }
+async function rpc(fn, body){
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 12000);
+  try{
+    const r = await fetch(SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/rpc/" + fn, {
+      method:"POST", signal:ctl.signal,
+      headers:{ "apikey":SUPABASE_KEY, "Content-Type":"application/json" },
+      body:JSON.stringify(body)
+    });
+    return await r.json();
+  } finally{ clearTimeout(to); }
 }
 $("btn-login").onclick = login;
 $("pw").onkeydown = e => { if(e.key === "Enter") login(); };
@@ -10401,7 +10407,7 @@ async function tick(){
 
 /* ---- Check-in ---- */
 let processing = false;
-function lookupApi(code){ return api({ action:"checkin", code:code, id:auth.id, pw:auth.pw }); }
+function lookupApi(code){ return rpc("panitia_checkin", { p_code:code, p_id:auth.id, p_pw:auth.pw }); }
 async function processCode(raw){
   if(processing) return;
   const code = String(raw).trim().toUpperCase().slice(0, 40);
@@ -10474,7 +10480,7 @@ document.addEventListener("visibilitychange", () => {
   if(document.hidden) stopCamera();
   else if($("s-scan").classList.contains("on") && !stream) startCamera();
 });
-show(auth && API_URL ? "s-scan" : "s-login");
+show(auth && SUPABASE_URL ? "s-scan" : "s-login");
 </script>
 </body>
 </html>

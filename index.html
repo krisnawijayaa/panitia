@@ -10215,6 +10215,17 @@ input.pl,select.pl{width:100%;height:44px;border:1px solid var(--line);backgroun
 .tabs{display:flex;gap:6px;margin:6px 0 10px}
 .tabs button{flex:1;border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:10px;padding:7px 2px;font:500 13px Inter,sans-serif;cursor:pointer}
 .tabs button.on{background:var(--gold2);border-color:var(--gold2);color:#fff}
+.tabs.wrap{flex-wrap:wrap}
+.tabs.wrap button{flex:0 0 auto;padding:7px 12px}
+.tag{display:inline-block;font:600 11px Inter,sans-serif;padding:2px 8px;border-radius:99px;border:1px solid;white-space:nowrap}
+.tag.ok{color:var(--ok);border-color:var(--ok)}
+.tag.warn{color:#b0741f;border-color:#b0741f}
+.tag.bad{color:#b4492f;border-color:#b4492f}
+.lst li.tr{background:rgba(192,96,63,.08);margin:0 -8px;padding-left:8px;padding-right:8px;border-radius:8px}
+.cnt{font:600 18px Inter,sans-serif;text-align:right;white-space:nowrap}
+.cnt small{display:block;font-weight:400}
+.trbl{color:#b4492f}
+.live{margin-top:2px}
 </style>
 </head>
 <body>
@@ -10326,7 +10337,9 @@ input.pl,select.pl{width:100%;height:44px;border:1px solid var(--line);backgroun
       </div>
       <div class="bar"><i id="st-bar"></i></div>
       <div class="muted" id="st-sub"></div>
-      <button class="alt" id="adm-rsvp" type="button" style="margin:14px 0 0">Dashboard konfirmasi RSVP</button>
+      <div class="muted live" id="st-upd"></div>
+      <button class="alt" id="adm-rsvp" type="button" style="margin:14px 0 8px">Dashboard konfirmasi RSVP</button>
+      <button class="alt" id="adm-act" type="button" style="margin:0">Aktivitas petugas (siapa check-in siapa)</button>
       <h3>CHECK-IN TERBARU</h3>
       <ul class="lst" id="st-new"></ul>
       <h3>BATALKAN CHECK-IN</h3>
@@ -10337,11 +10350,16 @@ input.pl,select.pl{width:100%;height:44px;border:1px solid var(--line);backgroun
       <div style="margin-top:12px">
         <input class="pl" id="na-id" placeholder="ID baru" autocapitalize="none" autocomplete="off">
         <input class="pl" id="na-pw" placeholder="Password (minimal 4 karakter)" autocomplete="off">
-        <select class="pl" id="na-role"><option value="user">User (scan saja)</option><option value="admin">Admin</option></select>
+        <select class="pl" id="na-role"></select>
         <button class="btn" id="na-btn" style="margin-top:0">Tambah akun</button>
       </div>
       <div class="err" id="adm-msg" role="alert" style="margin-top:10px"></div>
-      <button class="dangerbtn" id="adm-reset">Reset semua check-in</button>
+      <div id="super-box" style="display:none">
+        <h3>SUPERADMIN</h3>
+        <button class="alt" id="ex-guests" type="button">Unduh daftar tamu dan status (CSV)</button>
+        <button class="alt" id="ex-log" type="button">Unduh log check-in (CSV)</button>
+        <button class="dangerbtn" id="adm-reset">Reset semua check-in</button>
+      </div>
     </div>
   </section>
   <section class="screen" id="s-rsvp">
@@ -10355,6 +10373,7 @@ input.pl,select.pl{width:100%;height:44px;border:1px solid var(--line);backgroun
       </div>
       <div class="stack" id="rv-stack"></div>
       <div class="muted" id="rv-sub"></div>
+      <div class="muted live" id="rv-upd"></div>
       <h3>KONFIRMASI PER HARI</h3>
       <div id="rv-days"></div>
       <h3>DAFTAR TAMU</h3>
@@ -10367,6 +10386,18 @@ input.pl,select.pl{width:100%;height:44px;border:1px solid var(--line);backgroun
       <input class="pl" id="rv-q" placeholder="Cari nama atau kode...">
       <ul class="lst" id="rv-list"></ul>
       <div class="err" id="rv-msg" role="alert"></div>
+    </div>
+  </section>
+  <section class="screen" id="s-activity">
+    <div class="panel adm" style="padding-top:22px">
+      <div class="admhead"><h2>Aktivitas Petugas</h2><button class="mini" id="ac-back">Kembali</button></div>
+      <div class="muted live" id="ac-upd"></div>
+      <h3>RINGKASAN PER PETUGAS</h3>
+      <ul class="lst" id="ac-officers"></ul>
+      <h3>RIWAYAT TERBARU</h3>
+      <div class="tabs wrap" id="ac-tabs"></div>
+      <ul class="lst" id="ac-list"></ul>
+      <div class="err" id="ac-msg" role="alert"></div>
     </div>
   </section>
 </main>
@@ -10397,7 +10428,7 @@ let stream = null, scanning = false, lastRaw = "";
 
 function show(id){
   document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id));
-  if(id === "s-scan"){ $("btn-admin").style.display = (auth && auth.role === "admin") ? "" : "none"; startCamera(); } else stopCamera();
+  if(id === "s-scan"){ $("btn-admin").style.display = isAdm() ? "" : "none"; startCamera(); } else stopCamera();
 }
 function wib(d){
   const t = new Intl.DateTimeFormat("id-ID",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Asia/Jakarta"}).format(d);
@@ -10593,8 +10624,13 @@ function askPw(title, text){
     $("m-pw").onkeydown = e => { if(e.key === "Enter") $("m-ok").click(); };
   });
 }
+function isSuper(){ return !!(auth && auth.role === "superadmin"); }
+function isAdm(){ return !!(auth && (auth.role === "admin" || auth.role === "superadmin")); }
 function openAdmin(){
   admMsg(""); $("adm-q").value = ""; $("adm-found").innerHTML = "";
+  $("super-box").style.display = isSuper() ? "" : "none";
+  $("na-role").innerHTML = '<option value="user">User (scan saja)</option>' +
+    (isSuper() ? '<option value="admin">Admin</option><option value="superadmin">Superadmin</option>' : "");
   show("s-admin"); loadStats(); loadAkses();
 }
 async function loadStats(){
@@ -10604,6 +10640,7 @@ async function loadStats(){
   const pct = r.orang_total ? Math.round(100 * r.orang_hadir / r.orang_total) : 0;
   $("st-bar").style.width = pct + "%";
   $("st-sub").textContent = pct + "% dari total tamu (dihitung dari jumlah per undangan)";
+  stamp("st-upd");
   $("st-new").innerHTML = (r.terbaru || []).map(t => "<li><span>" + esc(t.nama) + "</span><em>" + esc(t.jumlah) + " orang · " + esc(t.jam) + "</em></li>").join("") || "<li><em>Belum ada yang check-in.</em></li>";
 }
 let qTimer = null;
@@ -10625,7 +10662,7 @@ $("adm-found").onclick = async e => {
 async function loadAkses(){
   const r = await adm("admin_akses_list"); if(!r || !r.ok) return;
   $("adm-akses").innerHTML = r.rows.map(a => "<li><span>" + esc(a.id) + " <small>" + esc(a.role) + "</small></span>" +
-    (a.id.toLowerCase() === auth.id.toLowerCase() ? "<em>akun kamu</em>" : "<button class=\"mini bad\" data-del=\"" + esc(a.id) + "\">Hapus</button>") + "</li>").join("");
+    (a.id.toLowerCase() === auth.id.toLowerCase() ? "<em>akun kamu</em>" : (isSuper() || a.role === "user") ? "<button class=\"mini bad\" data-del=\"" + esc(a.id) + "\">Hapus</button>" : "<em>hanya superadmin</em>") + "</li>").join("");
 }
 $("adm-akses").onclick = async e => {
   const b = e.target.closest("[data-del]"); if(!b) return;
@@ -10633,21 +10670,21 @@ $("adm-akses").onclick = async e => {
   if(pw === null) return;
   const r = await adm("admin_akses_delete", { p_confirm:pw, p_target:b.dataset.del }); if(!r) return;
   if(r.ok){ admMsg("Akun " + b.dataset.del + " dihapus.", true); loadAkses(); }
-  else admMsg(r.error === "confirm" ? "Password konfirmasi salah." : "Akun tidak bisa dihapus.");
+  else admMsg(r.error === "confirm" ? "Password konfirmasi salah." : r.error === "forbidden" ? "Hanya superadmin yang bisa menghapus akun admin." : "Akun tidak bisa dihapus.");
 };
 $("na-btn").onclick = async () => {
   const id = $("na-id").value.trim(), pw = $("na-pw").value.trim();
   if(!id || pw.length < 4){ admMsg("Isi ID dan password (minimal 4 karakter)."); return; }
   const r = await adm("admin_akses_add", { p_new_id:id, p_new_pw:pw, p_role:$("na-role").value }); if(!r) return;
   if(r.ok){ admMsg("Akun " + id + " ditambahkan.", true); $("na-id").value = ""; $("na-pw").value = ""; loadAkses(); }
-  else admMsg(r.error === "exists" ? "ID itu sudah dipakai." : "Gagal menambah akun.");
+  else admMsg(r.error === "exists" ? "ID itu sudah dipakai." : r.error === "forbidden" ? "Admin hanya bisa menambah akun user." : "Gagal menambah akun.");
 };
 $("adm-reset").onclick = async () => {
   const pw = await askPw("Reset semua check-in", "Semua tamu kembali berstatus belum hadir. Riwayat log tetap tersimpan. Masukkan password admin untuk melanjutkan.");
   if(pw === null) return;
   const r = await adm("admin_reset_all", { p_confirm:pw }); if(!r) return;
   if(r.ok){ admMsg(r.jumlah + " tamu direset.", true); $("adm-found").innerHTML = ""; loadStats(); }
-  else admMsg("Password konfirmasi salah.");
+  else admMsg(r.error === "forbidden" ? "Hanya superadmin yang bisa reset semua check-in." : "Password konfirmasi salah.");
 };
 $("btn-admin").onclick = openAdmin;
 $("adm-back").onclick = () => show("s-scan");
@@ -10665,7 +10702,7 @@ async function openRsvp(){
 async function loadRsvp(){
   const r = await adm("admin_rsvp_list");
   if(!r || !r.ok){ if(r) rvMsg("Gagal memuat data RSVP. Pastikan supabase-rsvp.sql sudah dijalankan."); return; }
-  rvRows = r.rows || []; renderRsvp();
+  rvRows = r.rows || []; renderRsvp(); stamp("rv-upd");
 }
 function renderRsvp(){
   const hadir = rvRows.filter(x => x.status === "hadir"), tidak = rvRows.filter(x => x.status === "tidak");
@@ -10715,6 +10752,81 @@ $("rv-list").onclick = async e => {
 };
 $("adm-rsvp").onclick = openRsvp;
 $("rv-back").onclick = () => { show("s-admin"); loadStats(); };
+
+/* ---- Aktivitas petugas ---- */
+let acData = null, acFilter = "";
+const hmsFmt = new Intl.DateTimeFormat("id-ID", { hour:"2-digit", minute:"2-digit", second:"2-digit", hour12:false, timeZone:"Asia/Jakarta" });
+function jam(iso){ return hmsFmt.format(new Date(iso)).replace(/\./g, ":"); }
+function stamp(id){ const el = $(id); if(el) el.textContent = "● Diperbarui " + jam(new Date()) + " WIB (otomatis tiap 6 detik)"; }
+function hasilTag(h){
+  const c = h === "BERHASIL" ? "ok" : (h === "SUDAH CHECK-IN" || h === "RSVP DIRESET") ? "warn" : "bad";
+  return '<span class="tag ' + c + '">' + esc(h) + "</span>";
+}
+async function openActivity(){ acFilter = ""; show("s-activity"); await loadActivity(); }
+async function loadActivity(){
+  const r = await adm("admin_activity");
+  if(!r || !r.ok){ if(r) $("ac-msg").textContent = "Gagal memuat. Pastikan supabase-superadmin.sql sudah dijalankan."; return; }
+  $("ac-msg").textContent = ""; acData = r; renderActivity(); stamp("ac-upd");
+}
+function renderActivity(){
+  const pt = acData.petugas || [], rec = acData.recent || [];
+  $("ac-officers").innerHTML = pt.map(p => {
+    const dup = p.duplikat || 0, nf = p.tidak_ditemukan || 0;
+    const trouble = dup + nf ? ' · <span class="trbl">' + (dup + nf) + " kendala (" + dup + " sudah check-in, " + nf + " kode salah)</span>" : "";
+    return "<li><span><b>" + esc(p.panitia) + "</b><br><small>terakhir " + esc(jam(p.terakhir)) + " WIB" + trouble + "</small></span>" +
+      '<span class="cnt">' + p.berhasil + "<small>check-in · " + p.orang + " orang</small></span></li>";
+  }).join("") || "<li><em>Belum ada aktivitas.</em></li>";
+  $("ac-tabs").innerHTML = ['<button type="button" data-o="" class="' + (acFilter === "" ? "on" : "") + '">Semua</button>']
+    .concat(pt.map(p => '<button type="button" data-o="' + esc(p.panitia) + '" class="' + (acFilter === p.panitia ? "on" : "") + '">' + esc(p.panitia) + "</button>")).join("");
+  const rows = rec.filter(x => !acFilter || x.panitia === acFilter);
+  $("ac-list").innerHTML = rows.map(x => {
+    const bad = x.hasil !== "BERHASIL";
+    const when = tzLbl.format(new Date(x.waktu)) + " " + jam(x.waktu);
+    return '<li class="' + (bad ? "tr" : "") + '"><span>' + esc(x.nama || "-") + " <small>" + esc(x.kode || "") + (x.jumlah ? " · " + x.jumlah + " orang" : "") +
+      "</small><br><small>" + esc(when) + " · oleh <b>" + esc(x.panitia) + "</b></small></span>" + hasilTag(x.hasil) + "</li>";
+  }).join("") || "<li><em>Belum ada riwayat.</em></li>";
+}
+$("ac-tabs").onclick = e => { const b = e.target.closest("[data-o]"); if(!b) return; acFilter = b.dataset.o; renderActivity(); };
+$("adm-act").onclick = openActivity;
+$("ac-back").onclick = () => { show("s-admin"); loadStats(); };
+
+/* ---- Export CSV (superadmin) ---- */
+function csvCell(v){
+  let t = v == null ? "" : String(v);
+  if(/^[=+\-@\t\r]/.test(t)) t = "'" + t;
+  return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+}
+function downloadCsv(name, cols, rows){
+  const head = cols.map(c => csvCell(c[1])).join(",");
+  const body = rows.map(r => cols.map(c => csvCell(r[c[0]])).join(",")).join("\r\n");
+  const blob = new Blob(["\ufeff" + head + "\r\n" + body], { type:"text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+}
+function fileStamp(){ return new Date().toISOString().slice(0, 16).replace(/[-:T]/g, ""); }
+async function doExport(what, name, cols){
+  const r = await adm("super_export", { p_what:what }); if(!r) return;
+  if(!r.ok){ admMsg(r.error === "forbidden" ? "Hanya superadmin yang bisa export." : "Export gagal. Pastikan supabase-superadmin.sql sudah dijalankan."); return; }
+  downloadCsv(name + "-" + fileStamp() + ".csv", cols, r.rows);
+  admMsg(r.rows.length + " baris diunduh.", true);
+}
+$("ex-guests").onclick = () => doExport("guests", "daftar-tamu", [["kode","Kode"],["nama","Nama"],["jumlah","Jumlah Undangan"],["rsvp_status","Status RSVP"],["rsvp_pax","Jumlah RSVP"],["rsvp_at","Waktu RSVP"],["hadir_at","Waktu Check-in"],["hadir_by","Petugas Check-in"]]);
+$("ex-log").onclick = () => doExport("log", "log-checkin", [["waktu","Waktu"],["nama","Nama Tamu"],["kode","Kode"],["jumlah","Jumlah"],["hasil","Hasil"],["panitia","Petugas"]]);
+
+/* ---- Auto refresh (hanya layar admin yang sedang terbuka) ---- */
+let refreshing = false;
+setInterval(async () => {
+  if(refreshing || document.hidden || !auth || !isAdm()) return;
+  const on = id => $(id).classList.contains("on");
+  refreshing = true;
+  try{
+    if(on("s-admin")){ await loadStats(); if($("adm-q").value.trim()) await findGuests(); }
+    else if(on("s-rsvp")) await loadRsvp();
+    else if(on("s-activity")) await loadActivity();
+  }catch(e){}
+  refreshing = false;
+}, 6000);
 
 document.addEventListener("visibilitychange", () => {
   if(document.hidden) stopCamera();

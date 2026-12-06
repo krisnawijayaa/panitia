@@ -10206,6 +10206,15 @@ input.pl,select.pl{width:100%;height:44px;border:1px solid var(--line);backgroun
 .mbox p{font-size:14px;color:var(--muted);margin:6px 0 14px;line-height:1.5}
 .mrow{display:flex;gap:10px;align-items:center}
 .mrow .btn{margin:0;flex:1}
+.stack{display:flex;height:10px;border-radius:99px;overflow:hidden;background:var(--line);margin:12px 0 6px}
+.stack i{display:block;height:100%}
+.dayrow{display:grid;grid-template-columns:62px 1fr auto;gap:10px;align-items:center;font-size:13px;margin:6px 0}
+.dayrow .dbar{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.dayrow .dbar i{display:block;height:100%;background:var(--gold)}
+.dayrow em{font-style:normal;font-size:12px;color:var(--muted)}
+.tabs{display:flex;gap:6px;margin:6px 0 10px}
+.tabs button{flex:1;border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:10px;padding:7px 2px;font:500 13px Inter,sans-serif;cursor:pointer}
+.tabs button.on{background:var(--gold2);border-color:var(--gold2);color:#fff}
 </style>
 </head>
 <body>
@@ -10317,6 +10326,7 @@ input.pl,select.pl{width:100%;height:44px;border:1px solid var(--line);backgroun
       </div>
       <div class="bar"><i id="st-bar"></i></div>
       <div class="muted" id="st-sub"></div>
+      <button class="alt" id="adm-rsvp" type="button" style="margin:14px 0 0">Dashboard konfirmasi RSVP</button>
       <h3>CHECK-IN TERBARU</h3>
       <ul class="lst" id="st-new"></ul>
       <h3>BATALKAN CHECK-IN</h3>
@@ -10332,6 +10342,31 @@ input.pl,select.pl{width:100%;height:44px;border:1px solid var(--line);backgroun
       </div>
       <div class="err" id="adm-msg" role="alert" style="margin-top:10px"></div>
       <button class="dangerbtn" id="adm-reset">Reset semua check-in</button>
+    </div>
+  </section>
+  <section class="screen" id="s-rsvp">
+    <div class="panel adm" style="padding-top:22px">
+      <div class="admhead"><h2>Dashboard RSVP</h2><button class="mini" id="rv-back">Kembali</button></div>
+      <div class="stats">
+        <div class="stat"><b id="rv-hadir">-</b><small>undangan konfirmasi hadir</small></div>
+        <div class="stat"><b id="rv-orang">-</b><small>orang akan hadir</small></div>
+        <div class="stat"><b id="rv-tidak">-</b><small>tidak bisa hadir</small></div>
+        <div class="stat"><b id="rv-belum">-</b><small>belum konfirmasi</small></div>
+      </div>
+      <div class="stack" id="rv-stack"></div>
+      <div class="muted" id="rv-sub"></div>
+      <h3>KONFIRMASI PER HARI</h3>
+      <div id="rv-days"></div>
+      <h3>DAFTAR TAMU</h3>
+      <div class="tabs" id="rv-tabs">
+        <button type="button" data-f="hadir" class="on">Hadir</button>
+        <button type="button" data-f="tidak">Tidak</button>
+        <button type="button" data-f="belum">Belum</button>
+        <button type="button" data-f="all">Semua</button>
+      </div>
+      <input class="pl" id="rv-q" placeholder="Cari nama atau kode...">
+      <ul class="lst" id="rv-list"></ul>
+      <div class="err" id="rv-msg" role="alert"></div>
     </div>
   </section>
 </main>
@@ -10616,6 +10651,70 @@ $("adm-reset").onclick = async () => {
 };
 $("btn-admin").onclick = openAdmin;
 $("adm-back").onclick = () => show("s-scan");
+
+/* ---- Dashboard RSVP ---- */
+let rvRows = [], rvFilter = "hadir";
+const tzDay = new Intl.DateTimeFormat("en-CA", { timeZone:"Asia/Jakarta" });
+const tzLbl = new Intl.DateTimeFormat("id-ID", { day:"numeric", month:"short", timeZone:"Asia/Jakarta" });
+const tzHm = new Intl.DateTimeFormat("id-ID", { hour:"2-digit", minute:"2-digit", hour12:false, timeZone:"Asia/Jakarta" });
+function tgl(iso){ const d = new Date(iso); return tzLbl.format(d) + " · " + tzHm.format(d).replace(".", ":") + " WIB"; }
+function rvMsg(t, good){ const m = $("rv-msg"); m.textContent = t || ""; m.style.color = good ? "var(--ok)" : ""; }
+async function openRsvp(){
+  rvMsg(""); $("rv-q").value = ""; show("s-rsvp"); await loadRsvp();
+}
+async function loadRsvp(){
+  const r = await adm("admin_rsvp_list");
+  if(!r || !r.ok){ if(r) rvMsg("Gagal memuat data RSVP. Pastikan supabase-rsvp.sql sudah dijalankan."); return; }
+  rvRows = r.rows || []; renderRsvp();
+}
+function renderRsvp(){
+  const hadir = rvRows.filter(x => x.status === "hadir"), tidak = rvRows.filter(x => x.status === "tidak");
+  const total = rvRows.length, belum = total - hadir.length - tidak.length;
+  const orang = hadir.reduce((a, x) => a + (x.pax || 0), 0);
+  const kursi = rvRows.reduce((a, x) => a + (x.jumlah || 0), 0);
+  $("rv-hadir").textContent = hadir.length; $("rv-orang").textContent = orang;
+  $("rv-tidak").textContent = tidak.length; $("rv-belum").textContent = belum;
+  const pc = n => total ? (100 * n / total) + "%" : "0%";
+  $("rv-stack").innerHTML = '<i style="width:' + pc(hadir.length) + ';background:var(--ok)"></i><i style="width:' + pc(tidak.length) + ';background:#c0603f"></i>';
+  $("rv-sub").textContent = orang + " orang akan hadir dari " + kursi + " kursi undangan · " + hadir.filter(x => x.checked).length + " undangan sudah check-in · " + total + " undangan total";
+  // per hari
+  const days = {};
+  rvRows.filter(x => x.at && x.status).forEach(x => {
+    const k = tzDay.format(new Date(x.at)), d = days[k] || (days[k] = { iso:x.at, resp:0, orang:0 });
+    d.resp++; d.orang += x.pax || 0;
+  });
+  const keys = Object.keys(days).sort().slice(-10), max = Math.max.apply(null, keys.map(k => days[k].resp).concat([1]));
+  $("rv-days").innerHTML = keys.map(k => '<div class="dayrow"><span>' + esc(tzLbl.format(new Date(days[k].iso))) + '</span><div class="dbar"><i style="width:' + (100 * days[k].resp / max) + '%"></i></div><em>' + days[k].resp + ' konfirmasi</em></div>').join("") || '<div class="muted">Belum ada konfirmasi.</div>';
+  // daftar
+  const q = $("rv-q").value.trim().toLowerCase();
+  const rows = rvRows.filter(x => {
+    const f = rvFilter === "all" || (rvFilter === "belum" ? !x.status : x.status === rvFilter);
+    return f && (!q || String(x.nama).toLowerCase().indexOf(q) > -1 || String(x.kode).toLowerCase().indexOf(q) > -1);
+  });
+  $("rv-list").innerHTML = rows.map(x => {
+    const ket = x.status === "hadir" ? x.pax + " orang hadir" : x.status === "tidak" ? "Tidak bisa hadir" : "Belum konfirmasi (maks " + x.jumlah + ")";
+    const meta = esc(x.kode) + " · " + ket + (x.at ? " · " + esc(tgl(x.at)) : "") + (x.checked ? " · sudah check-in" : "");
+    return "<li><span>" + esc(x.nama) + "<br><small>" + meta + "</small></span>" +
+      (x.status ? '<button class="mini bad" data-rs="' + esc(x.kode) + '" data-nama="' + esc(x.nama) + '">Reset</button>' : "") + "</li>";
+  }).join("") || "<li><em>Tidak ada data.</em></li>";
+}
+$("rv-tabs").onclick = e => {
+  const b = e.target.closest("[data-f]"); if(!b) return;
+  rvFilter = b.dataset.f;
+  Array.prototype.forEach.call($("rv-tabs").children, x => x.classList.toggle("on", x === b));
+  renderRsvp();
+};
+$("rv-q").oninput = renderRsvp;
+$("rv-list").onclick = async e => {
+  const b = e.target.closest("[data-rs]"); if(!b) return;
+  const pw = await askPw("Reset RSVP", "Hapus konfirmasi RSVP " + b.dataset.nama + "? Tamu bisa mengisi ulang dari halaman undangan. Masukkan password admin untuk melanjutkan.");
+  if(pw === null) return;
+  const r = await adm("admin_rsvp_reset", { p_confirm:pw, p_code:b.dataset.rs }); if(!r) return;
+  if(r.ok){ rvMsg("RSVP " + r.nama + " direset.", true); loadRsvp(); }
+  else rvMsg(r.error === "confirm" ? "Password konfirmasi salah." : "RSVP tidak ditemukan.");
+};
+$("adm-rsvp").onclick = openRsvp;
+$("rv-back").onclick = () => { show("s-admin"); loadStats(); };
 
 document.addEventListener("visibilitychange", () => {
   if(document.hidden) stopCamera();

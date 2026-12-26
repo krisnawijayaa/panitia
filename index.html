@@ -10226,6 +10226,7 @@ input.pl,select.pl{width:100%;height:44px;border:1px solid var(--line);backgroun
 .cnt small{display:block;font-weight:400}
 .trbl{color:#b4492f}
 .live{margin-top:2px}
+.racts{display:flex;gap:6px;flex-shrink:0}
 </style>
 </head>
 <body>
@@ -10401,6 +10402,19 @@ input.pl,select.pl{width:100%;height:44px;border:1px solid var(--line);backgroun
     </div>
   </section>
 </main>
+<div class="modal" id="rs-modal" hidden>
+  <div class="mbox">
+    <h3 id="rs-title">Konfirmasi kehadiran</h3>
+    <p id="rs-text"></p>
+    <div class="tabs" id="rs-st">
+      <button type="button" data-s="hadir" class="on">Hadir</button>
+      <button type="button" data-s="tidak">Tidak hadir</button>
+    </div>
+    <div id="rs-paxbox"><small class="muted">Jumlah yang hadir</small><select class="pl" id="rs-pax" style="margin-top:6px"></select></div>
+    <div class="err" id="rs-err" role="alert"></div>
+    <div class="mrow"><button class="mini" id="rs-cancel" type="button">Batal</button><button class="btn" id="rs-ok" type="button">Simpan</button></div>
+  </div>
+</div>
 <div class="modal" id="modal" hidden>
   <div class="mbox">
     <h3 id="m-title">Konfirmasi</h3>
@@ -10732,7 +10746,9 @@ function renderRsvp(){
     const ket = x.status === "hadir" ? x.pax + " orang hadir" : x.status === "tidak" ? "Tidak bisa hadir" : "Belum konfirmasi (maks " + x.jumlah + ")";
     const meta = esc(x.kode) + " · " + ket + (x.at ? " · " + esc(tgl(x.at)) : "") + (x.checked ? " · sudah check-in" : "");
     return "<li><span>" + esc(x.nama) + "<br><small>" + meta + "</small></span>" +
-      (x.status ? '<button class="mini bad" data-rs="' + esc(x.kode) + '" data-nama="' + esc(x.nama) + '">Reset</button>' : "") + "</li>";
+      '<span class="racts">' + (x.status
+        ? '<button class="mini" data-set="' + esc(x.kode) + '">Ubah</button><button class="mini bad" data-rs="' + esc(x.kode) + '" data-nama="' + esc(x.nama) + '">Reset</button>'
+        : '<button class="mini" data-set="' + esc(x.kode) + '">Konfirmasi</button>') + "</span>" + "</li>";
   }).join("") || "<li><em>Tidak ada data.</em></li>";
 }
 $("rv-tabs").onclick = e => {
@@ -10743,6 +10759,8 @@ $("rv-tabs").onclick = e => {
 };
 $("rv-q").oninput = renderRsvp;
 $("rv-list").onclick = async e => {
+  const sb = e.target.closest("[data-set]");
+  if(sb){ openRsSet(sb.dataset.set); return; }
   const b = e.target.closest("[data-rs]"); if(!b) return;
   const pw = await askPw("Reset RSVP", "Hapus konfirmasi RSVP " + b.dataset.nama + "? Tamu bisa mengisi ulang dari halaman undangan. Masukkan password admin untuk melanjutkan.");
   if(pw === null) return;
@@ -10753,13 +10771,45 @@ $("rv-list").onclick = async e => {
 $("adm-rsvp").onclick = openRsvp;
 $("rv-back").onclick = () => { show("s-admin"); loadStats(); };
 
+/* ---- Isi RSVP atas nama tamu ---- */
+let rsEdit = null;
+function rsSetStatus(st){
+  rsEdit.status = st;
+  Array.prototype.forEach.call($("rs-st").children, b => b.classList.toggle("on", b.dataset.s === st));
+  $("rs-paxbox").style.display = st === "hadir" ? "" : "none";
+}
+function openRsSet(kode){
+  const x = rvRows.find(r => r.kode === kode); if(!x) return;
+  rsEdit = { kode:x.kode, status:"hadir" };
+  $("rs-title").textContent = x.status ? "Ubah RSVP" : "Konfirmasi kehadiran";
+  $("rs-text").textContent = x.nama + " · " + x.kode + " · undangan maksimal " + x.jumlah + " orang";
+  let o = ""; for(let i = 1; i <= x.jumlah; i++) o += '<option value="' + i + '">' + i + " orang</option>";
+  $("rs-pax").innerHTML = o; $("rs-pax").value = String(x.status === "hadir" && x.pax ? x.pax : x.jumlah);
+  $("rs-err").textContent = ""; rsSetStatus(x.status === "tidak" ? "tidak" : "hadir");
+  $("rs-modal").hidden = false;
+}
+$("rs-st").onclick = e => { const b = e.target.closest("[data-s]"); if(b && rsEdit) rsSetStatus(b.dataset.s); };
+$("rs-cancel").onclick = () => { $("rs-modal").hidden = true; rsEdit = null; };
+$("rs-ok").onclick = async () => {
+  if(!rsEdit) return;
+  const btn = $("rs-ok"); btn.disabled = true;
+  const r = await adm("admin_rsvp_set", { p_code:rsEdit.kode, p_status:rsEdit.status, p_pax: rsEdit.status === "hadir" ? +$("rs-pax").value : null });
+  btn.disabled = false;
+  if(!r){ $("rs-err").textContent = "Koneksi bermasalah. Coba lagi."; return; }
+  if(r.ok){
+    $("rs-modal").hidden = true; rsEdit = null;
+    rvMsg("RSVP " + r.nama + " disimpan (" + (r.status === "hadir" ? r.pax + " orang hadir" : "tidak hadir") + ").", true);
+    loadRsvp();
+  } else $("rs-err").textContent = "Gagal menyimpan. Pastikan supabase-rsvp-admin.sql sudah dijalankan.";
+};
+
 /* ---- Aktivitas petugas ---- */
 let acData = null, acFilter = "";
 const hmsFmt = new Intl.DateTimeFormat("id-ID", { hour:"2-digit", minute:"2-digit", second:"2-digit", hour12:false, timeZone:"Asia/Jakarta" });
 function jam(iso){ return hmsFmt.format(new Date(iso)).replace(/\./g, ":"); }
 function stamp(id){ const el = $(id); if(el) el.textContent = "● Diperbarui " + jam(new Date()) + " WIB (otomatis tiap 6 detik)"; }
 function hasilTag(h){
-  const c = h === "BERHASIL" ? "ok" : (h === "SUDAH CHECK-IN" || h === "RSVP DIRESET") ? "warn" : "bad";
+  const c = h === "BERHASIL" ? "ok" : (h === "SUDAH CHECK-IN" || h === "RSVP DIRESET" || h === "RSVP DIISI ADMIN") ? "warn" : "bad";
   return '<span class="tag ' + c + '">' + esc(h) + "</span>";
 }
 async function openActivity(){ acFilter = ""; show("s-activity"); await loadActivity(); }
@@ -10780,7 +10830,7 @@ function renderActivity(){
     .concat(pt.map(p => '<button type="button" data-o="' + esc(p.panitia) + '" class="' + (acFilter === p.panitia ? "on" : "") + '">' + esc(p.panitia) + "</button>")).join("");
   const rows = rec.filter(x => !acFilter || x.panitia === acFilter);
   $("ac-list").innerHTML = rows.map(x => {
-    const bad = x.hasil !== "BERHASIL";
+    const bad = ["SUDAH CHECK-IN", "TIDAK DITEMUKAN", "DIBATALKAN"].indexOf(x.hasil) > -1 || String(x.hasil).indexOf("RESET SEMUA") === 0;
     const when = tzLbl.format(new Date(x.waktu)) + " " + jam(x.waktu);
     return '<li class="' + (bad ? "tr" : "") + '"><span>' + esc(x.nama || "-") + " <small>" + esc(x.kode || "") + (x.jumlah ? " · " + x.jumlah + " orang" : "") +
       "</small><br><small>" + esc(when) + " · oleh <b>" + esc(x.panitia) + "</b></small></span>" + hasilTag(x.hasil) + "</li>";

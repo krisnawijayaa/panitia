@@ -10413,6 +10413,7 @@ input.pl,select.pl{width:100%;height:44px;border:1px solid var(--line);backgroun
     <div id="rs-paxbox"><small class="muted">Jumlah yang hadir</small><select class="pl" id="rs-pax" style="margin-top:6px"></select></div>
     <div class="err" id="rs-err" role="alert"></div>
     <div class="mrow"><button class="mini" id="rs-cancel" type="button">Batal</button><button class="btn" id="rs-ok" type="button">Simpan</button></div>
+    <button class="btn" id="rs-ok2" type="button" style="margin-top:10px">Simpan &amp; Check-in</button>
   </div>
 </div>
 <div class="modal" id="modal" hidden>
@@ -10428,8 +10429,8 @@ input.pl,select.pl{width:100%;height:44px;border:1px solid var(--line);backgroun
 <script>
 /* ---- Pengaturan (ubah di sini) ---- */
 // Dari Supabase: Project Settings > API (Project URL dan publishable/anon key)
-const SUPABASE_URL = "https://sbknvxetlhfixalczqpl.supabase.co";   // contoh: https://abcdefgh.supabase.co
-const SUPABASE_KEY = "sb_publishable_pMGVIf8VZtGhWAmvp0Mo2w_1Q7PurhX";   // contoh: sb_publishable_xxxxx atau eyJ... (anon key)
+const SUPABASE_URL = "";   // contoh: https://abcdefgh.supabase.co
+const SUPABASE_KEY = "";   // contoh: sb_publishable_xxxxx atau eyJ... (anon key)
 /* ---- Util ---- */
 const $ = id => document.getElementById(id);
 const store = {
@@ -10777,6 +10778,7 @@ function rsSetStatus(st){
   rsEdit.status = st;
   Array.prototype.forEach.call($("rs-st").children, b => b.classList.toggle("on", b.dataset.s === st));
   $("rs-paxbox").style.display = st === "hadir" ? "" : "none";
+  $("rs-ok2").style.display = st === "hadir" ? "" : "none";
 }
 function openRsSet(kode){
   const x = rvRows.find(r => r.kode === kode); if(!x) return;
@@ -10790,18 +10792,28 @@ function openRsSet(kode){
 }
 $("rs-st").onclick = e => { const b = e.target.closest("[data-s]"); if(b && rsEdit) rsSetStatus(b.dataset.s); };
 $("rs-cancel").onclick = () => { $("rs-modal").hidden = true; rsEdit = null; };
-$("rs-ok").onclick = async () => {
+async function saveRs(andCheckin){
   if(!rsEdit) return;
-  const btn = $("rs-ok"); btn.disabled = true;
-  const r = await adm("admin_rsvp_set", { p_code:rsEdit.kode, p_status:rsEdit.status, p_pax: rsEdit.status === "hadir" ? +$("rs-pax").value : null });
-  btn.disabled = false;
-  if(!r){ $("rs-err").textContent = "Koneksi bermasalah. Coba lagi."; return; }
-  if(r.ok){
-    $("rs-modal").hidden = true; rsEdit = null;
-    rvMsg("RSVP " + r.nama + " disimpan (" + (r.status === "hadir" ? r.pax + " orang hadir" : "tidak hadir") + ").", true);
-    loadRsvp();
-  } else $("rs-err").textContent = "Gagal menyimpan. Pastikan supabase-rsvp-admin.sql sudah dijalankan.";
-};
+  const b1 = $("rs-ok"), b2 = $("rs-ok2"), kode = rsEdit.kode;
+  b1.disabled = b2.disabled = true;
+  const r = await adm("admin_rsvp_set", { p_code:kode, p_status:rsEdit.status, p_pax: rsEdit.status === "hadir" ? +$("rs-pax").value : null });
+  if(!r || !r.ok){
+    b1.disabled = b2.disabled = false;
+    $("rs-err").textContent = r ? "Gagal menyimpan. Pastikan supabase-rsvp-admin.sql sudah dijalankan." : "Koneksi bermasalah. Coba lagi.";
+    return;
+  }
+  let msg = "RSVP " + r.nama + " disimpan (" + (r.status === "hadir" ? r.pax + " orang hadir" : "tidak hadir") + ").", good = true;
+  if(andCheckin && r.status === "hadir"){
+    const c = await adm("panitia_checkin", { p_code:kode });
+    if(c && c.ok) msg += c.already ? " Sudah check-in sebelumnya pukul " + c.waktu + "." : " Check-in berhasil pukul " + c.waktu + ".";
+    else { msg = "RSVP " + r.nama + " tersimpan, tapi check-in gagal. Coba check-in lagi."; good = false; }
+  }
+  b1.disabled = b2.disabled = false;
+  $("rs-modal").hidden = true; rsEdit = null;
+  rvMsg(msg, good); loadRsvp();
+}
+$("rs-ok").onclick = () => saveRs(false);
+$("rs-ok2").onclick = () => saveRs(true);
 
 /* ---- Aktivitas petugas ---- */
 let acData = null, acFilter = "";
